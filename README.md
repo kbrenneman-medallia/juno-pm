@@ -17,6 +17,7 @@ This repo is my final project for the **AI Product Management Certification**. E
 
 ### M2 · Prototype
 - **Prototype**, [`02-prototype/prototype.md`](02-prototype/prototype.md). Link, what it demonstrates, and debrief.
+  - **Day Starter** morning digest: [clickable prototype](02-prototype/day-starter/index.html) and its [skill file](02-prototype/day-starter/skill-file.md)
 
 ### M3 · Harness / AI PRD
 - **AI PRD**, [`03-harness-prd/prd.md`](03-harness-prd/prd.md)
@@ -41,7 +42,8 @@ juno-pm/
 ├── 01-prompting/
 │   └── skill-file.md                  ← M1: Juno's skill file (Role/Task/Constraints/Format)
 ├── 02-prototype/
-│   └── prototype.md                   ← M2: prototype link + debrief
+│   ├── prototype.md                   ← M2: prototype link + debrief
+│   └── day-starter/                   ← M2: Day Starter prototype, skill file, screenshot
 ├── 03-harness-prd/
 │   └── prd.md                         ← M3: AI PRD specifying all six harness surfaces
 ├── 04-agentic-workflows/
