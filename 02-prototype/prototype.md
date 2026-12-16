@@ -8,6 +8,7 @@ Day Starter is a morning digest for a PM who works in GMT while most stakeholder
 
 - **Clickable prototype:** [`02-prototype/day-starter/index.html`](day-starter/index.html). It's a single HTML file with no dependencies, so download it and open it in a browser.
 - **Skill file behind it:** [`02-prototype/day-starter/skill-file.md`](day-starter/skill-file.md)
+- **Runnable skill:** [`02-prototype/day-starter/skill/`](day-starter/skill/). The same spec packaged as a Claude skill that runs read-only on live Slack, Gmail and Calendar data and fills this page's template. The personal watch list stays private.
 - **Screenshot of the working flow:**
 
 ![Day Starter digest prototype: tier counts, a long-thread summary and today's calendar](day-starter/screenshot.png)

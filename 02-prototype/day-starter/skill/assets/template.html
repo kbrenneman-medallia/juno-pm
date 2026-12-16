@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Day Starter prototype</title>
+<meta name="claude:search" content="A clickable prototype of a morning digest for a product manager. It sorts overnight Slack and email into tiers (needs you today, context, FYI, noise, already handled), shows why each item landed there, proposes draft replies, ties items to today's meetings and lets you grade the triage. Also previews the index as a Slack DM and a back-from-PTO topic summary.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d0f10);--ink:light-dark(#0d0f10,#ffffff);--sub:light-dark(#32363a,#cdd2d4);
+--tile:light-dark(#ededed,#1a1d1f);--line:light-dark(#cdd2d4,#32363a);--card:light-dark(#ffffff,#141618);
+--flash:#c8ff00;--indigo:#5b5bff;--ind-ink:light-dark(#3d3de0,#9d9dff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,-apple-system,"Segoe UI",sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:600;letter-spacing:-.03em;line-height:1.1;margin:0}
+button,select,input{font:inherit}
+pre,.scroll{overflow-x:auto}
+.band{padding-block:clamp(24px,4vw,52px);padding-left:max(5vw,16px);padding-right:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+
+/* hero */
+.hero{background:linear-gradient(180deg,#0d0f10 0%,#0d0f10 45%,#2a2a8a 100%);color:#fff}
+.hero .top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between;color:#cdd2d4;font-size:15px}
+.hero .top b{color:#fff;font-weight:600}
+.hero h1{font-size:clamp(34px,5.4vw,52px);margin:18px 0 10px;letter-spacing:-.05em}
+.hero p.lede{color:#cdd2d4;margin:0;max-width:62ch}
+.safe{display:inline-flex;gap:8px;align-items:center;margin-top:16px;padding:6px 12px;border:1px solid rgba(255,255,255,.25);border-radius:99px;font-size:14px;color:#cdd2d4;background:rgba(91,91,255,.18)}
+.safe i{width:8px;height:8px;border-radius:50%;background:var(--flash);flex:none}
+.tiers{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:10px;margin-top:26px}
+.tiers a{display:block;text-decoration:none;color:#fff;padding:14px;border-radius:14px;background:rgba(255,255,255,.07);border:1px solid rgba(255,255,255,.14)}
+.tiers a:hover,.tiers a:focus-visible{background:rgba(255,255,255,.13)}
+.tiers b{display:block;font-size:clamp(26px,3.4vw,38px);font-weight:600;letter-spacing:-.04em;line-height:1}
+.tiers span{font-size:14px;color:#cdd2d4}
+.tiers a.hot{background:var(--flash);color:#0d0f10;border-color:var(--flash)}
+.tiers a.hot span{color:#0d0f10}
+@media(max-width:700px){.tiers{grid-template-columns:repeat(2,minmax(0,1fr))}.tiers a.hot{grid-column:1/-1}}
+
+/* tabs */
+.tabs{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+.tabs .wrap{display:flex;gap:4px;padding:0 max(5vw,16px);overflow-x:auto}
+.tabs a{flex:none;padding:14px 14px 12px;color:var(--sub);text-decoration:none;border-bottom:3px solid transparent;font-weight:500;min-height:44px}
+.tabs a[aria-current=page]{color:var(--ink);border-color:var(--indigo)}
+.tabs a:focus-visible{outline:2px solid var(--indigo);outline-offset:-2px}
+
+/* layout */
+.grid{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:clamp(20px,3vw,40px);align-items:start}
+@media(max-width:960px){.grid{grid-template-columns:minmax(0,1fr)}}
+section.tier{margin-bottom:36px}
+section.tier>header{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+section.tier h2{font-size:clamp(22px,2.6vw,28px)}
+section.tier header p{margin:0;color:var(--sub);font-size:15px}
+.n{display:inline-block;min-width:28px;padding:2px 8px;border-radius:99px;background:var(--tile);font-size:14px;font-weight:600;text-align:center;letter-spacing:0}
+#needs .n{background:var(--flash);color:#0d0f10}
+
+/* cards */
+details.card{background:var(--card);border:1px solid var(--line);border-radius:14px;margin-bottom:10px}
+details.card[open]{box-shadow:0 8px 28px -12px rgba(91,91,255,.45);border-color:color-mix(in srgb,var(--indigo) 50%,var(--line))}
+details.card>summary{list-style:none;cursor:pointer;padding:14px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:4px 12px;align-items:start}
+details.card>summary::-webkit-details-marker{display:none}
+details.card>summary:focus-visible{outline:2px solid var(--indigo);border-radius:14px}
+.src{font-size:13px;font-weight:600;padding:3px 8px;border-radius:6px;white-space:nowrap;margin-top:2px}
+.src.slack{background:color-mix(in srgb,var(--indigo) 16%,transparent);color:var(--ind-ink)}
+.src.gmail{background:var(--tile);color:var(--ink)}
+.src.you{background:var(--ink);color:var(--bg)}
+.ttl{font-weight:600;letter-spacing:-.01em}
+.meta{color:var(--sub);font-size:14px}
+.why{grid-column:2/-1;font-size:14px;color:var(--sub)}
+.why b{color:var(--ink);font-weight:600}
+.chev{color:var(--sub);font-size:14px;margin-top:2px;transition:transform .15s}
+details[open] .chev{transform:rotate(90deg)}
+.esc{display:inline-block;font-size:13px;font-weight:600;padding:1px 7px;border-radius:6px;border:1px solid var(--indigo);color:var(--ind-ink);margin-left:6px}
+.body{padding:0 16px 16px;display:grid;gap:14px}
+.body h3{font-size:14px;letter-spacing:0;color:var(--sub);font-weight:600;margin-bottom:4px}
+.body p,.body ul{margin:0}
+.body ul{padding-left:20px}
+.draft{background:var(--tile);border-radius:10px;padding:12px 14px;white-space:pre-wrap;font-size:15px}
+.draft small{display:block;color:var(--sub);font-size:13px;margin-bottom:6px;white-space:normal}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.btn{min-height:44px;padding:8px 14px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);cursor:pointer;font-weight:500}
+.btn:hover{border-color:var(--ink)}
+.btn:focus-visible,select:focus-visible,input:focus-visible{outline:2px solid var(--indigo);outline-offset:2px}
+.btn.go{background:var(--flash);border-color:var(--flash);color:#0d0f10;font-weight:600}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.btn.ok{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select{min-height:44px;padding:8px 10px;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:16px}
+.grade{border-top:1px solid var(--line);padding-top:12px}
+.grade label{font-size:14px;color:var(--sub)}
+.affects{font-size:14px}
+.affects b{font-weight:600}
+.thread{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.thread div{background:var(--tile);border-radius:10px;padding:10px 12px;font-size:14px}
+.thread b{display:block;font-size:13px;color:var(--sub);font-weight:600}
+@media(max-width:600px){.thread{grid-template-columns:minmax(0,1fr)}}
+
+ul.lines{list-style:none;padding:0;margin:0;border-top:1px solid var(--line)}
+ul.lines li{padding:10px 0;border-bottom:1px solid var(--line);display:flex;gap:10px;flex-wrap:wrap;justify-content:space-between;font-size:15px}
+ul.lines li .meta{font-size:13px}
+.noise{display:grid;gap:8px}
+.noise .bar{display:grid;grid-template-columns:150px minmax(0,1fr) 44px;gap:10px;align-items:center;font-size:14px}
+.noise .bar i{display:block;height:12px;border-radius:6px;background:var(--line)}
+.noise .bar b{text-align:right;font-weight:600}
+.handled{color:var(--sub);font-size:15px;margin:0}
+
+/* aside */
+aside{display:grid;gap:18px;position:sticky;top:64px}
+@media(max-width:960px){aside{position:static}}
+.panel{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card)}
+.panel h2{font-size:20px;margin-bottom:10px}
+.cal{display:grid;gap:10px}
+.ev{display:grid;grid-template-columns:52px minmax(0,1fr);gap:10px}
+.ev time{font-weight:600;font-variant-numeric:tabular-nums}
+.ev .t{font-weight:600}
+.ev .m{font-size:13px;color:var(--sub)}
+.ev .prep{font-size:14px;margin-top:4px}
+.ev .tag{display:inline-block;font-size:13px;font-weight:600;padding:1px 7px;border-radius:6px;background:color-mix(in srgb,var(--indigo) 16%,transparent);color:var(--ind-ink);margin:3px 4px 0 0;text-decoration:none}
+.todos{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.todos label{display:flex;gap:10px;align-items:flex-start;min-height:36px;font-size:15px;cursor:pointer}
+.todos input{width:20px;height:20px;margin-top:2px;accent-color:var(--indigo);flex:none}
+.todos .meta{display:block;font-size:13px}
+.todos .done{text-decoration:line-through;color:var(--sub)}
+.meter{height:12px;border-radius:6px;background:var(--tile);overflow:hidden;margin:8px 0}
+.meter i{display:block;height:100%;background:var(--indigo);transition:width .2s}
+.score{font-size:34px;font-weight:600;letter-spacing:-.04em;line-height:1}
+.small{font-size:13px;color:var(--sub)}
+.cov{font-size:14px;margin:0;padding-left:18px}
+.gap{color:var(--ind-ink);font-weight:600}
+
+/* slack + pto */
+.slackdm{max-width:760px;border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.slackdm .hd{display:flex;gap:10px;align-items:center;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--tile);font-weight:600}
+.slackdm .av{width:36px;height:36px;border-radius:8px;background:var(--indigo);color:#fff;display:grid;place-items:center;font-weight:700;flex:none}
+.slackdm pre{margin:0;padding:16px;font:15px/1.6 Inter,system-ui,sans-serif;white-space:pre-wrap}
+.pto-ctl{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:16px 0 24px}
+.pto-ctl input[type=range]{width:min(320px,100%);accent-color:var(--indigo);height:44px}
+.topics{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:14px}
+.topic{border:1px solid var(--line);border-radius:14px;padding:16px;background:var(--card);display:grid;gap:10px;align-content:start}
+.topic h3{font-size:20px}
+.topic ul{margin:0;padding-left:18px;font-size:15px}
+.topic .lbl{font-size:13px;font-weight:600;color:var(--sub)}
+.topic .open li{font-weight:500}
+.sample{font-size:13px;color:var(--sub);margin:0 0 18px}
+.view[hidden]{display:none}
+.toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .2s}
+.toast.on{opacity:1}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="band hero">
+ <div class="wrap">
+  <div class="top"><span><b>Day Starter</b> · Monday 14 December</span><span id="win">Since last run: Fri 11 Dec 10:31 → Mon 14 Dec 10:30 GMT · 72h, covers the weekend</span></div>
+  <h1 id="headline">7 things need you today.</h1>
+  <p class="lede">Overnight Slack and email, sorted. Each item says why it's here, what it affects today and what to send back.</p>
+  <div class="safe"><i></i>Read-only run. Nothing was marked read, archived, labeled, sent or posted.</div>
+  <nav class="tiers" id="tiers" aria-label="Tier counts"></nav>
+ </div>
+</header>
+
+<nav class="tabs" aria-label="Views"><div class="wrap">
+ <a href="#digest" data-v="digest">Digest</a>
+ <a href="#slack-index" data-v="slack-index">Index as Slack DM</a>
+ <a href="#pto" data-v="pto">Back from PTO mode</a>
+</div></nav>
+
+<main class="band">
+ <div class="wrap">
+
+ <div class="view" id="v-digest">
+  <p class="sample">Sample data. All people, channels, accounts and messages are fictional.</p>
+  <div class="grid">
+   <div id="digest"></div>
+   <aside>
+    <div class="panel">
+     <h2>Today, in GMT</h2>
+     <div class="cal" id="cal"></div>
+    </div>
+    <div class="panel">
+     <h2>To-dos</h2>
+     <ul class="todos" id="todos"></ul>
+    </div>
+    <div class="panel">
+     <h2>Grade the triage</h2>
+     <p class="small" style="margin:0">v1 goal: does the tier match what you'd have picked? Open an item and confirm or move it.</p>
+     <div class="meter"><i id="meter" style="width:0"></i></div>
+     <div class="row" style="justify-content:space-between"><span class="score" id="score">–</span><span class="small" id="scoreTxt">0 of 0 graded</span></div>
+     <div class="row" style="margin-top:12px"><button class="btn" id="copyGrades">Copy feedback</button><button class="btn" id="resetGrades">Reset</button></div>
+    </div>
+    <div class="panel">
+     <h2>Coverage</h2>
+     <ul class="cov" id="cov"></ul>
+    </div>
+   </aside>
+  </div>
+ </div>
+
+ <div class="view" id="v-slack-index" hidden>
+  <h2 style="font-size:clamp(24px,3vw,34px);margin-bottom:8px">The index, as a DM to yourself.</h2>
+  <p style="color:var(--sub);margin:0 0 20px;max-width:62ch">One place to start. Each line links to the thread where the draft will live in v2. This is the alternative to a private page, one of the open questions in the brief.</p>
+  <div class="slackdm">
+   <div class="hd"><span class="av">DS</span>Day Starter → you <span class="small" style="font-weight:400">10:30</span></div>
+   <pre id="dm"></pre>
+  </div>
+  <div class="row" style="margin-top:14px"><button class="btn go" id="copyDm">Copy index text</button><span class="small">Posting stays off in v1.</span></div>
+ </div>
+
+ <div class="view" id="v-pto" hidden>
+  <h2 style="font-size:clamp(24px,3vw,34px);margin-bottom:8px">Back after 13 days. Here's what moved, by project.</h2>
+  <p style="color:var(--sub);margin:0;max-width:66ch">Window: Tue 1 Dec 10:30 → Mon 14 Dec 10:30 GMT. Past the cutoff, items roll up by topic. Open asks to you never age out. Resolved items older than the cutoff do.</p>
+  <div class="pto-ctl">
+   <label for="cutoff"><b>Age-out cutoff: <span id="cutv">5</span> days</b></label>
+   <input type="range" id="cutoff" min="2" max="12" value="5">
+   <span class="small" id="ptoSum"></span>
+  </div>
+  <p class="sample">Sample data. The cutoff is an open design question; drag it to see what drops out.</p>
+  <div class="topics" id="topics"></div>
+ </div>
+
+ </div>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+{
+/* DATA:START */
+const TIERS=[
+ {k:'needs',name:'Needs you today',short:'Needs you',note:'Direct asks, DMs, mentions, To-line email, your own commitments.'},
+ {k:'context',name:'Context for today',short:'Context',note:'Overnight decisions that change a meeting today.'},
+ {k:'fyi',name:'FYI',short:'FYI',note:'You\'re being read in. No reply expected.'},
+ {k:'noise',name:'Noise',short:'Noise',note:'Counted, not read out.'},
+ {k:'handled',name:'Already handled',short:'Handled',note:'You already replied or approved.'}
+];
+
+const ITEMS=[
+ {id:'n1',tier:'needs',src:'slack',srcl:'Slack DM',who:'Dana R. (eng lead, Atlas)',when:'Sun 22:14',title:'Confirm the export v2 scope cut before the Atlas sync',
+  why:'Direct ask in a DM. Engineering planning is blocked on your answer.',affects:'e2',
+  sum:'Dana proposes dropping XLSX from export v2 to hold the January date. CSV and PDF stay. Wants a yes or no before 15:00 so the sprint can be cut in the sync.',
+  draft:'Yes to dropping XLSX from v2, keep CSV + PDF. Let\'s log XLSX as a fast-follow so it doesn\'t get lost. I\'ll confirm in the sync at 15:00.',
+  todos:['Decide on XLSX cut and reply to Dana'],qs:['Which customers asked for XLSX specifically, and do any have it in a contract?','Is the fast-follow a week or a quarter?']},
+ {id:'n2',tier:'needs',src:'slack',srcl:'#proj-atlas thread',who:'47 replies, you were @mentioned at reply 38',when:'Fri 18:02 → Sun 20:40',title:'Webhook retry logic: where you come in',thread:true,
+  why:'Must-watch channel, you\'re @mentioned and the thread is waiting on a product call.',affects:'e2',
+  sum:'Started as a bug report on duplicate webhook deliveries. Landed on adding idempotency keys plus exponential backoff. Still open: retry ceiling (5 vs 10) and whether customers see failed deliveries in the UI.',
+  th:{started:'Duplicate deliveries after a timeout, reported by support',landed:'Idempotency keys + exponential backoff, agreed by eng',open:'Retry ceiling, and UI visibility of failures',you:'Sam asked you to decide on UI visibility'},
+  draft:'Catching up on this now. Let\'s show failed deliveries in the UI with a manual retry, since support is already fielding these. On the ceiling, I\'d go with 5 unless someone has data that 10 recovers more. Can we close both in the 15:00 sync?',
+  todos:['Decide UI visibility for failed webhooks'],qs:['How many deliveries failed last month, and how many recovered after retry 5?','Does support need a bulk retry, or is one at a time enough?','Who owns the customer-facing docs change?']},
+ {id:'n3',tier:'needs',src:'gmail',srcl:'Gmail · To',who:'Marco T. (solutions eng)',when:'Fri 21:48',title:'Pilot timeline for ACCT-4471 needs PM sign-off',
+  why:'You\'re named in To and asked a direct question.',affects:'',
+  sum:'Marco needs a yes on a 6-week pilot start of 11 Jan for account ACCT-4471. Depends on export v2 landing. Customer contact names left out of this summary.',
+  draft:'Hi Marco,\n\nThanks for pulling this together. 11 Jan works if export v2 holds its date, which we\'ll confirm in today\'s Atlas sync. I\'ll come back to you by end of day with a firm yes, or an alternative start.\n\nBest,',
+  todos:['Reply to Marco on pilot start after Atlas sync'],qs:['Does the pilot need XLSX export? If so, the scope cut in item 1 matters here.']},
+ {id:'n4',tier:'needs',src:'you',srcl:'Your commitment',who:'You, in #team-pm',when:'Fri 16:12',title:'PRD comments you promised "before Monday standup"',
+  why:'A commitment you made, due today at 14:30.',affects:'e1',
+  sum:'You told Lee you\'d leave comments on the Q1 onboarding PRD before Monday standup. No comments from you on the doc yet.',draft:'',
+  todos:['Comment on the Q1 onboarding PRD'],qs:[]},
+ {id:'n5',tier:'needs',src:'gmail',srcl:'Gmail · To',who:'Finance partner',when:'Sun 23:05',title:'Pricing review pre-read, comments by 16:00',
+  why:'You\'re in To with a deadline today.',affects:'e4',
+  sum:'Pre-read for the 17:00 pricing review. Two options for usage tiers. Finance wants PM comments by 16:00 so they can update the deck.',
+  draft:'Thanks. I\'ll have comments in by 16:00. First read: option B fits how Atlas customers ramp, but I want to check the overage numbers against the pilot accounts.',
+  todos:['Comment on pricing pre-read'],qs:['What does option B do to accounts already over their tier?']},
+ {id:'n6',tier:'needs',src:'slack',srcl:'Group DM',who:'You, Lee, Sam',when:'Sat 00:31',title:'Who presents the Q1 roadmap on Thursday?',
+  why:'Group DM question. Lee and Sam both answered, you haven\'t.',affects:'',
+  sum:'Lee suggests you present the Atlas section, Sam takes platform. They\'re waiting on you to agree.',
+  draft:'Works for me. I\'ll take Atlas, 10 minutes. Can we do a dry run Wednesday?',todos:[],qs:[]},
+ {id:'n7',tier:'needs',src:'gmail',srcl:'Gmail · Cc',esc:true,who:'VP Product, on a thread you\'re copied on',when:'Sun 19:30',title:'"Is Atlas still on track for January?"',
+  why:'Unsure, escalated. You\'re only on Cc, but the question is about your project and nobody has answered it.',affects:'e2',
+  sum:'A VP asked the group whether Atlas holds January. Thread went quiet after that. Probably yours to answer once the sync confirms the scope cut.',
+  draft:'Yes, January holds with one scope change: XLSX export moves to a fast-follow. Confirming in today\'s sync and I\'ll send a short note after.',
+  todos:['Answer the VP after the Atlas sync'],qs:[]},
+
+ {id:'c1',tier:'context',src:'slack',srcl:'#proj-atlas',who:'Dana R.',when:'Fri 23:50',title:'Decision: export v2 ships behind a flag, not GA',
+  why:'Overnight decision that changes the 15:00 sync agenda.',affects:'e2',sum:'Eng and QA agreed to ship behind a feature flag for the first two weeks. GA date moves out a sprint.',draft:'',todos:[],qs:[]},
+ {id:'c2',tier:'context',src:'gmail',srcl:'Calendar update',who:'Design team',when:'Sat 09:12',title:'Design review moved to Wednesday',
+  why:'Your 16:30 1:1 agenda lists "design review outcomes", which won\'t exist yet.',affects:'e3',sum:'Design review moved from Monday to Wednesday 15:00 GMT. Swap that 1:1 agenda item for the scope cut.',draft:'',todos:[],qs:[]},
+ {id:'c3',tier:'context',src:'slack',srcl:'#team-pricing',who:'Finance',when:'Sun 18:20',title:'Finance is leaning toward option B',
+  why:'Shapes the 17:00 pricing review.',affects:'e4',sum:'Two of three finance leads favor option B in thread. The pre-read presents both as open.',draft:'',todos:[],qs:[]},
+
+ {id:'f1',tier:'fyi',src:'slack',srcl:'#team-eng',when:'Sat 01:10',title:'Release notes 4.12 posted',why:'Channel announcement'},
+ {id:'f2',tier:'fyi',src:'gmail',srcl:'Gmail · Cc',when:'Fri 17:40',title:'Q4 OKR draft circulated for comment',why:'You\'re on Cc with the whole PM group'},
+ {id:'f3',tier:'fyi',src:'slack',srcl:'#proj-atlas',when:'Sat 15:02',title:'QA test plan for export v2 shared',why:'Read-in, no ask'},
+ {id:'f4',tier:'fyi',src:'gmail',srcl:'Gmail · list',when:'Fri 20:00',title:'All-hands recording is up',why:'Distribution list'},
+ {id:'f5',tier:'fyi',src:'slack',srcl:'#design',when:'Sun 21:15',title:'New icon set in the library',why:'Not on a project you own'},
+ {id:'f6',tier:'fyi',src:'slack',srcl:'DM',when:'Sat 11:40',title:'A colleague vented about a team process. Summarized neutrally, not quoted.',why:'No ask of you'}
+];
+
+const NOISE=[['#alerts-prod',142],['Automated Jira',23],['#ci-builds',51],['Calendar notices',11]];
+const HANDLED=['Approved Sam\'s launch checklist (Fri 17:02)','Replied to Priya on research recruiting (Sat 10:15)','Reacted ✓ on Lee\'s staffing note','Answered support escalation ACME-sample-221','Accepted Thursday roadmap invite'];
+const SKIPPED=[['#random and 4 social channels',96,'Not on your must-watch list'],['Promotional and newsletter email',19,'Not addressed to you'],['3 channels matching proj-*',27,'Match the naming pattern but aren\'t on your list. Add them?'],['Threads older than the window',8,'Last activity before Fri 10:31']];
+const COV=[['Slack: 5 DMs, 2 group DMs, #proj-atlas, #team-pm, #team-pricing, #team-eng, #design',''],['Gmail: To-line threads, full threads read',''],['Calendar: today',''],['#proj-billing: no access','gap'],['Must-watch list is a draft. Sidebar sections aren\'t visible to the connector.','gap']];
+const EVENTS=[
+ {id:'e1',t:'14:30',name:'PM team standup',m:'Lee · 09:30 ET',prep:'Finish your PRD comments first.'},
+ {id:'e2',t:'15:00',name:'Atlas weekly sync',m:'Dana · 07:00 PT, early for the organizer',prep:'Bring decisions on the XLSX cut and webhook UI. Then answer Marco and the VP.'},
+ {id:'e3',t:'16:30',name:'1:1 with your manager',m:'Agenda needs one swap',prep:'Replace "design review outcomes" with the Atlas scope cut.'},
+ {id:'e4',t:'17:00',name:'Pricing review',m:'Finance · 12:00 ET',prep:'Comments due 16:00. Finance leans option B.'}
+];
+const TOPICS=[
+ {name:'Atlas export v2',summary:'Scope narrowed to CSV + PDF, ships behind a flag. Webhook retries redesigned.',
+  items:[{t:'Confirm XLSX scope cut (Dana)',age:1,open:true,me:true},{t:'Decide webhook failure UI (Sam)',age:3,open:true,me:true},{t:'Flag-first launch agreed',age:2,open:false},{t:'QA plan signed off',age:4,open:false},{t:'Kickoff notes posted',age:11,open:false},{t:'Estimate revised to 3 sprints',age:9,open:false}]},
+ {name:'Pricing',summary:'Two usage-tier options. Finance leaning B. Review today at 17:00.',
+  items:[{t:'Comments on pre-read by 16:00',age:1,open:true,me:true},{t:'Overage model agreed',age:7,open:false},{t:'Competitive scan shared',age:12,open:false}]},
+ {name:'Q1 roadmap',summary:'Presenting Thursday. You\'re down for the Atlas section.',
+  items:[{t:'Agree to present Atlas section',age:2,open:true,me:true},{t:'Draft themes circulated',age:6,open:false},{t:'Platform section owner named',age:8,open:false}]},
+ {name:'Hiring',summary:'PM candidate loop finished, offer out.',
+  items:[{t:'Interview feedback (you submitted before leave)',age:13,open:false},{t:'Debrief held',age:10,open:false},{t:'Offer approved',age:6,open:false}]}
+];
+
+/* DATA:END */
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ev=id=>EVENTS.find(e=>e.id===id);
+const tierName=k=>TIERS.find(t=>t.k===k).name;
+const noiseTotal=NOISE.reduce((a,b)=>a+b[1],0);
+
+let grades={},done={};
+try{grades=JSON.parse(localStorage.getItem('ds-grades')||'{}');done=JSON.parse(localStorage.getItem('ds-done')||'{}')}catch(e){}
+const save=()=>{try{localStorage.setItem('ds-grades',JSON.stringify(grades));localStorage.setItem('ds-done',JSON.stringify(done))}catch(e){}};
+
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.h);toast.h=setTimeout(()=>t.classList.remove('on'),1800)};
+const copy=async txt=>{try{await navigator.clipboard.writeText(txt);toast('Copied')}catch(e){toast('Copy blocked here. Select the text instead.')}};
+
+const count=k=>k==='noise'?noiseTotal:k==='handled'?HANDLED.length:ITEMS.filter(i=>i.tier===k).length;
+$('#tiers').innerHTML=TIERS.map(t=>`<a href="#sec-${t.k}" class="${t.k==='needs'?'hot':''}"><b>${count(t.k)}</b><span>${esc(t.short)}</span></a>`).join('');
+
+const gradeCtl=i=>`<div class="grade row"><label for="g-${i.id}">Right tier?</label>
+ <button class="btn ${grades[i.id]===i.tier?'ok':''}" data-ok="${i.id}">Yes</button>
+ <select id="g-${i.id}" data-mv="${i.id}"><option value="">Move to…</option>${TIERS.filter(t=>t.k!=='handled').map(t=>`<option value="${t.k}" ${grades[i.id]&&grades[i.id]!==i.tier&&grades[i.id]===t.k?'selected':''}>${esc(t.name)}</option>`).join('')}</select></div>`;
+
+const card=i=>{
+ const e=i.affects?ev(i.affects):null;
+ return `<details class="card" id="${i.id}"><summary>
+  <span class="src ${i.src}">${esc(i.srcl)}</span>
+  <span><span class="ttl">${esc(i.title)}</span>${i.esc?'<span class="esc">Escalated</span>':''}<br><span class="meta">${esc(i.who||'')} · ${esc(i.when)}</span></span>
+  <span class="chev" aria-hidden="true">▶</span>
+  <span class="why"><b>Why here:</b> ${esc(i.why)}</span></summary>
+ <div class="body">
+  ${i.thread?`<div class="thread">${[['Started',i.th.started],['Landed',i.th.landed],['Still open',i.th.open],['Where you come in',i.th.you]].map(([a,b])=>`<div><b>${a}</b>${esc(b)}</div>`).join('')}</div>`:''}
+  <div><h3>Summary</h3><p>${esc(i.sum)}</p></div>
+  ${e?`<p class="affects"><b>Affects today:</b> ${esc(e.name)}, ${esc(e.t)} GMT</p>`:''}
+  ${i.draft?`<div><h3>Proposed reply</h3><div class="draft"><small>DRAFT · AI-generated, review before sending</small>${esc(i.draft)}</div>
+   <div class="row" style="margin-top:8px"><button class="btn go" data-copy="${i.id}">Copy draft</button><button class="btn" disabled title="Creating drafts in place is v2">Save as ${i.src==='gmail'?'Gmail':'Slack'} draft · v2</button></div></div>`:''}
+  ${i.qs&&i.qs.length?`<div><h3>${i.thread?'Seeded questions':'Questions worth asking'}</h3><ul>${i.qs.map(q=>`<li>${esc(q)}</li>`).join('')}</ul></div>`:''}
+  ${gradeCtl(i)}
+ </div></details>`};
+
+const fyiLine=i=>`<li id="${i.id}"><span><span class="src ${i.src}" style="margin-right:8px">${esc(i.srcl)}</span>${esc(i.title)}</span><span class="meta">${esc(i.why)} · ${esc(i.when)}</span></li>`;
+
+const max=Math.max(...NOISE.map(n=>n[1]));
+const renderDigest=()=>{
+ const sec=(t,inner)=>`<section class="tier" id="sec-${t.k}"><header><h2>${esc(t.name)}</h2><span class="n">${count(t.k)}</span><p>${esc(t.note)}</p></header>${inner}</section>`;
+ const T=Object.fromEntries(TIERS.map(t=>[t.k,t]));
+ $('#digest').innerHTML=
+  sec(T.needs,ITEMS.filter(i=>i.tier==='needs').map(card).join(''))+
+  sec(T.context,ITEMS.filter(i=>i.tier==='context').map(card).join(''))+
+  sec(T.fyi,`<ul class="lines">${ITEMS.filter(i=>i.tier==='fyi').map(fyiLine).join('')}</ul>`)+
+  sec(T.noise,`<div class="noise">${NOISE.map(([n,c])=>`<div class="bar"><span>${esc(n)}</span><i style="width:${c/max*100}%"></i><b>${c}</b></div>`).join('')}</div>`)+
+  sec(T.handled,`<p class="handled">${HANDLED.map(esc).join(' · ')}</p>`)+
+  `<section class="tier" id="sec-skipped"><header><h2>What I skipped</h2><p>Always shown, so you can audit the triage.</p></header><ul class="lines">${SKIPPED.map(([a,n,w])=>`<li><span><b>${n}</b> · ${esc(a)}</span><span class="meta">${esc(w)}</span></li>`).join('')}</ul></section>`;
+};
+
+const renderAside=()=>{
+ $('#cal').innerHTML=EVENTS.map(e=>{const linked=ITEMS.filter(i=>i.affects===e.id);
+  return `<div class="ev"><time>${e.t}</time><div><div class="t">${esc(e.name)}</div><div class="m">${esc(e.m)}</div><div class="prep">${esc(e.prep)}</div>${linked.map(i=>`<a class="tag" href="#${i.id}" data-open="${i.id}">${esc(i.title.length>34?i.title.slice(0,32)+'…':i.title)}</a>`).join('')}</div></div>`}).join('');
+ const todos=ITEMS.flatMap(i=>(i.todos||[]).map((t,n)=>({k:i.id+'-'+n,t,src:i.srcl,due:i.affects?ev(i.affects).t:''})));
+ $('#todos').innerHTML=todos.map(d=>`<li><label><input type="checkbox" id="td-${d.k}" data-td="${d.k}" ${done[d.k]?'checked':''}><span class="${done[d.k]?'done':''}">${esc(d.t)}<span class="meta">${d.due?'before '+esc(d.due)+' · ':''}${esc(d.src)}</span></span></label></li>`).join('');
+ $('#cov').innerHTML=COV.map(([c,g])=>`<li class="${g}">${esc(c)}</li>`).join('');
+};
+
+const gradable=ITEMS.filter(i=>i.tier!=='handled');
+const renderScore=()=>{
+ const g=gradable.filter(i=>grades[i.id]);const ok=g.filter(i=>grades[i.id]===i.tier).length;
+ $('#score').textContent=g.length?Math.round(ok/g.length*100)+'%':'–';
+ $('#scoreTxt').textContent=`${ok} of ${g.length} graded match · ${gradable.length-g.length} left`;
+ $('#meter').style.width=(g.length/gradable.length*100)+'%';
+};
+
+const dmText=()=>{
+ const L=[`*Day Starter* · Fri 11 Dec 10:31 → Mon 14 Dec 10:30 GMT (72h)`,`Read-only. Nothing marked read or sent.`,``,`*Needs you today (${count('needs')})*`];
+ ITEMS.filter(i=>i.tier==='needs').forEach((i,n)=>L.push(`${n+1}. ${i.title}${i.esc?' (escalated)':''} · ${i.srcl} · ${i.why}`));
+ L.push('',`*Context for today*`);ITEMS.filter(i=>i.tier==='context').forEach(i=>L.push(`• ${ev(i.affects).t} ${ev(i.affects).name}: ${i.title}`));
+ L.push('',`*FYI (${count('fyi')})*`);ITEMS.filter(i=>i.tier==='fyi').forEach(i=>L.push(`• ${i.title}`));
+ L.push('',`*Noise:* ${NOISE.map(n=>n[0]+' '+n[1]).join(' · ')}`,`*Already handled:* ${HANDLED.length} items`,`*Skipped:* ${SKIPPED.map(s=>s[0]+' ('+s[1]+')').join(' · ')}`);
+ return L.join('\n')};
+$('#dm').textContent=dmText();
+
+const renderPto=()=>{
+ const c=+$('#cutoff').value;$('#cutv').textContent=c;
+ let aged=0,kept=0;
+ $('#topics').innerHTML=TOPICS.map(t=>{
+  const open=t.items.filter(i=>i.open&&i.me),dec=t.items.filter(i=>!i.open&&i.age<=c),old=t.items.filter(i=>!i.open&&i.age>c);
+  aged+=old.length;kept+=open.length+dec.length;
+  return `<div class="topic"><h3>${esc(t.name)}</h3><p style="margin:0">${esc(t.summary)}</p>
+   ${open.length?`<div><div class="lbl">Still open for you</div><ul class="open">${open.map(i=>`<li>${esc(i.t)} <span class="small">· ${i.age}d</span></li>`).join('')}</ul></div>`:''}
+   ${dec.length?`<div><div class="lbl">Decided while you were out</div><ul>${dec.map(i=>`<li>${esc(i.t)} <span class="small">· ${i.age}d ago</span></li>`).join('')}</ul></div>`:''}
+   <div class="small">${old.length?`${old.length} resolved item${old.length>1?'s':''} aged out: ${old.map(i=>esc(i.t)).join('; ')}`:'Nothing aged out'}</div></div>`}).join('');
+ $('#ptoSum').textContent=`${kept} items shown · ${aged} aged out`;
+};
+
+const show=()=>{const v=(location.hash||'#digest').slice(1);const view=['slack-index','pto'].includes(v)?v:'digest';
+ document.querySelectorAll('.view').forEach(x=>x.hidden=x.id!=='v-'+view);
+ document.querySelectorAll('.tabs a').forEach(a=>a.dataset.v===view?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+ if(view==='digest'&&v!=='digest'){const el=document.getElementById(v);if(el){if(el.tagName==='DETAILS')el.open=true;el.scrollIntoView()}}};
+
+document.addEventListener('click',e=>{
+ const b=e.target.closest('[data-copy],[data-ok],[data-open]');if(!b)return;
+ if(b.dataset.copy)copy(ITEMS.find(i=>i.id===b.dataset.copy).draft);
+ if(b.dataset.ok){const i=ITEMS.find(x=>x.id===b.dataset.ok);grades[i.id]=i.tier;save();b.classList.add('ok');const s=document.getElementById('g-'+i.id);if(s)s.value='';renderScore()}
+ if(b.dataset.open){const d=document.getElementById(b.dataset.open);if(d)d.open=true}
+});
+document.addEventListener('change',e=>{
+ const t=e.target;
+ if(t.dataset.mv){if(t.value){grades[t.dataset.mv]=t.value}else delete grades[t.dataset.mv];save();const ok=t.parentElement.querySelector('[data-ok]');ok.classList.toggle('ok',grades[t.dataset.mv]===ITEMS.find(i=>i.id===t.dataset.mv).tier);renderScore();toast(t.value?'Moved to '+tierName(t.value)+' for grading':'Cleared')}
+ if(t.dataset.td){done[t.dataset.td]=t.checked;save();t.nextElementSibling.classList.toggle('done',t.checked)}
+});
+$('#cutoff').addEventListener('input',renderPto);
+$('#copyDm').addEventListener('click',()=>copy(dmText()));
+$('#resetGrades').addEventListener('click',()=>{grades={};save();renderDigest();renderScore();toast('Grades cleared')});
+$('#copyGrades').addEventListener('click',()=>{
+ const rows=gradable.filter(i=>grades[i.id]).map(i=>`- ${i.title}: proposed ${tierName(i.tier)}${grades[i.id]===i.tier?' ✓':' → you picked '+tierName(grades[i.id])}`);
+ copy(`Day Starter triage check, Mon 14 Dec\n${$('#scoreTxt').textContent}\n${rows.join('\n')}`)});
+window.addEventListener('hashchange',show);
+
+renderDigest();renderAside();renderScore();renderPto();show();
+}
+</script>
+</body>
+</html>
