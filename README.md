@@ -17,7 +17,7 @@ This repo is my final project for the **AI Product Management Certification**. E
 
 ### M2 · Prototype
 - **Prototype**, [`02-prototype/prototype.md`](02-prototype/prototype.md). Link, what it demonstrates, and debrief.
-  - **Day Starter** morning digest: [clickable prototype](02-prototype/day-starter/index.html) and its [skill file](02-prototype/day-starter/skill-file.md)
+  - **Day Starter** morning digest: [clickable prototype](02-prototype/day-starter/index.html) and its [skill file](02-prototype/day-starter/skill-file.md), plus the [runnable skill](02-prototype/day-starter/skill/)
 
 ### M3 · Harness / AI PRD
 - **AI PRD**, [`03-harness-prd/prd.md`](03-harness-prd/prd.md)
