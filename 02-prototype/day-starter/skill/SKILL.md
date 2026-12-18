@@ -52,6 +52,12 @@ Keep tool calls lean. Each one may need my approval.
    - 0 to 3 follow-up questions
 7. **Long Slack threads** (more than 15 replies) where I'm involved: say where it started, where it landed, what's still open, and where I come in.
 8. **Calendar tie-in.** For each remaining meeting today, list the items that affect it and a one-line prep note.
+9. **Self-check before publishing.** Check that:
+   - every item has `srcl` and `when`
+   - no item on a guardrail topic (see Constraints) has a draft
+   - `COV` states the window used
+
+   If any check fails, don't publish the page. In chat, say which check failed and on which item. An unreachable source isn't a failure: list it as a `gap` in Coverage and publish anyway.
 
 ## Constraints and data handling
 

@@ -8,14 +8,14 @@ RocketShip PMs need this handled: We are a global company and nothing wastes mor
 
 ## The harness
 
-| Surface | What the build does today |
+| Surface | Specification |
 |---|---|
 | 01 Context | My email, my slack (a subset of prioritized DMs, channels, and projects/initiatives), and my calendar. |
 | 02 Tools | On manual trigger and manual permission approval, it creates a page with 'needs you', 'context', 'FYI', 'already handled', 'noise', and… |
 | 03 Loop | One pass per surface/context. It will deepen conditionally - it'll open a thread only if I'm mentioned, there's a question, or it's long. |
-| 04 Memory | As written, the tool remembers nothing between runs. It works out the window from the weekday rule or from what I tell it. |
+| 04 Memory | A private state file persists between runs: last-run timestamp, open Needs-you items, and my tier corrections. |
 | 05 Permissions | read auto · draft auto · write confirm · send blocked |
-| 06 Verification | Every item cites its source and time. It reads full threads before summarizing. |
+| 06 Verification | A pre-publish self-check: every item cites source and time, no drafts on guardrail topics, Coverage states the window. On failure it doesn't publish and tells me why. |
 
 ## 01 Context · Data Requirements
 
@@ -51,11 +51,22 @@ As a once a day tool to enable users to get ahead, speed is not a priority. This
 
 **What persists, at what scope**
 
-As written, the tool remembers nothing between runs. It works out the window from the weekday rule or from what I tell it. Persisting an open-items list would be the highest-value upgrade. config.md is static memory, which holds the channels and my user ID. It remembers where to look but not what happened last time.
+Memory persists between runs, at user scope, in two layers:
+
+- **Static memory: `config.md`.** My Slack user ID and must-watch DMs and channels. It says where to look.
+- **Run memory: a private state file**, written at the end of each run. It holds:
+  - the **last-run timestamp**, which is the start of the next run's window. The weekday rule ("previous weekday 10:30 GMT") is the fallback only when there's no state file, and what I tell it ("since Friday 10:30") always wins. A skipped day is never lost.
+  - the **open Needs-you items** (source, ID, one-line title). On the next run each one is re-checked: if it's resolved or I've handled it, it moves to Already handled; if it's still open, it carries over.
+  - **my tier corrections** from "Grade the triage". These feed the weekly tally in 06.
+
+Today the build remembers nothing between runs, so this is the target state.
 
 **Expiry and write rules**
 
-Given the carry-over mechanism, this tool only needs to keep the previous day's run in mind.
+- The state file holds only the latest run. Each run overwrites it, so the tool only needs the previous day's run in mind.
+- Open items carry forward from run to run until they're resolved. Open asks to me never age out.
+- Only the tool writes the state file, once per run, after the page publishes. It never writes to Slack, Gmail or Calendar.
+- My grading correction always outranks the model's tier.
 
 ## 05 Permissions · AI Risks & Mitigations
 
@@ -70,7 +81,23 @@ Given the carry-over mechanism, this tool only needs to keep the previous day's 
 
 **Justification**
 
-It can read only the sources in my config, and each call needs my approval. It can never write anywhere, and drafts exist only as text. It also has guardrails: no drafts for legal, HR, compensation or security topics, and no copying customer PII. It does NOT send, post, label, or react.
+These tiers are the **desired** behavior. Where my organization's tooling permits less today, the gap is recorded below instead of lowering the spec.
+
+- **read: auto.** It reads only the sources in `config.md`, so a run never stalls on approval prompts. The blast radius is bounded by the watch list, and a read changes nothing.
+- **draft: auto.** A draft is text inside the digest page only. Nothing is created in Gmail or Slack. Saving drafts in place is out of scope until v2.
+- **write: confirm.** Exactly two writes are allowed: publishing the private digest page, and saving the private state file (04). It never writes to Slack, Gmail or Calendar.
+- **send: blocked.** It does NOT send, post, label, react, or mark anything read. This also rules out a Slack DM to myself as the index.
+
+Guardrails apply at every tier: no drafts for legal, HR, compensation or security topics, and no copying customer PII.
+
+**Desired vs. permitted today**
+
+| Class | Desired | What my organization permits today |
+|---|---|---|
+| read | auto | Each connector read may need per-call approval. |
+| write | confirm | Depends on what the approved tooling allows for publishing the page and saving state. |
+
+Where the permitted tier is stricter, the tool runs at the stricter tier. It never works around a company control.
 
 ## 06 Verification · AI Testing & Measurement
 
@@ -78,13 +105,20 @@ It can read only the sources in my config, and each call needs my approval. It c
 
 Every item cites its source and time. It reads full threads before summarizing. It marks uncertain items "Unsure, escalated" and tells me to check everything. What's missing is any way to measure whether it was right. That's mostly recall: I can't see what it missed. Two cheap fixes: have it list what it didn't read, and keep a weekly tally of items I ignored or that it buried.
 
+Before publishing, it runs a self-check:
+
+- every item has a source (`srcl`) and a time (`when`)
+- no draft sits on a guardrail topic (legal, privacy, contracts, regulator, HR, compensation, performance, security incident)
+- Coverage states the window used
+
 **Failure behavior**
 
-It must notify me if the checks fail and do nothing.
+- **A self-check fails:** it doesn't publish the page or save state. It tells me in chat which check failed and on which item.
+- **A source is unreachable:** this is a degrade, not a failure. It lists the source as a `gap` in Coverage, doesn't retry, and still publishes. Silently dropping a source is never acceptable.
 
 ## Eval plan
 
-_Stub. Module 6 fills this in: golden set, pass thresholds, and regression cadence for the verification gate above._
+_Stub. Module 5 fills this in, in `05-evals/human-rubric.md`. The first measure is the triage-grading agreement score, tallied weekly from the state file (04)._
 
 ## Out of scope
 
@@ -94,32 +128,32 @@ Any capability not in the verb list above, and any action tiered `blocked`. Both
 
 _Checked against `02-prototype/prototype.md` and the runnable skill in `02-prototype/day-starter/skill/` (`SKILL.md`, `config.example.md`, `assets/template.html`). Each gap names the spec element, what the build actually does, and one change._
 
-1. **05 Permissions · write tier contradicts itself.** The table says `write: confirm`, but the justification says "It can never write anywhere" and 02's omissions say "it will not write or send." The build does write one thing: `SKILL.md` publishes the digest as a private artifact ("Day Starter · <d Mon>"). **Change:** set `write` to `blocked` for every source system (Slack, Gmail, Calendar), and list one named exception: publishing the private digest page, on `confirm`.
+1. **05 Permissions · write tier vs. what the build can do.** `write: confirm` is the desired tier. The old justification ("It can never write anywhere") described a limit, not the goal. **Resolved in spec (05):** write is confirm and scoped to two writes, the private page and the state file. Desired vs. permitted is now its own table. **Build:** still to confirm what the company's approved tooling permits for the state file.
 
-2. **05 Permissions · read tier contradicts the justification.** The table says `read: auto`; the justification says "each call needs my approval." The prototype debrief and the skill README both choose to pre-approve the read tools so a run doesn't stall. **Change:** rewrite the justification to match `read: auto`, scoped to the IDs in `config.md`, with send, post, draft-in-place and label tools left on ask.
+2. **05 Permissions · read tier vs. per-call approval.** `read: auto` is the desired tier. Per-call approval is an organizational constraint, not a design choice. **Resolved in spec (05):** recorded under desired vs. permitted. The tool runs at the stricter tier where required.
 
-3. **05 Permissions · `draft` is ambiguous.** In the PRD, "draft" means text inside the page. The connectors also offer in-place draft tools (Gmail create-draft, Slack message-draft), and the template shows "Save as Gmail/Slack draft · v2" as disabled. **Change:** define `draft` as "text in the digest only," and add in-place draft creation to Out of scope until v2.
+3. **05 Permissions · `draft` is ambiguous.** In the PRD, "draft" means text inside the page. The connectors also offer in-place draft tools (Gmail create-draft, Slack message-draft), and the template shows "Save as Gmail/Slack draft · v2" as disabled. **Change:** define `draft` as "text in the digest only," and add in-place draft creation to Out of scope until v2. **Resolved in spec (05).**
 
 4. **02 Tools · the verb list names page sections, not tools.** The spec lists what the page shows, not the functions the agent calls. **Change:** replace it with the calls `SKILL.md` actually makes, each with its side-effect class: Calendar list events (read), Slack read channel and read thread (read), Gmail search threads and get thread (read), publish private artifact (write, per gap 1). The page also has two features the verb list omits: Coverage and triage grading.
 
 5. **01 Context · "run every day" has no mechanism.** Freshness assumes a daily run, but the build runs only on manual trigger. The debrief says "nothing is scheduled." **Change:** either add a scheduled weekday run, or reword the requirement to "run manually each working morning" and accept the gap in gap 6.
 
-6. **04 Memory · a skipped day is silently lost.** The window is "previous weekday 10:30 GMT." If I skip Tuesday, Wednesday's run starts at Tuesday 10:30, and Monday 10:30 to Tuesday 10:30 is never read. Coverage doesn't flag this. **Change:** store the last-run timestamp (the debrief already names this as next) and use it as the window start, with the weekday rule as fallback only.
+6. **04 Memory · a skipped day is silently lost.** The window was "previous weekday 10:30 GMT," so skipping Tuesday meant Monday 10:30 to Tuesday 10:30 was never read. **Resolved in spec (04):** the window starts from the stored last-run timestamp, with the weekday rule as fallback. **Build:** `SKILL.md` still uses the weekday rule; it needs a state-file read at the start and write at the end.
 
-7. **04 Memory · the carry-over flow doesn't exist yet.** 01 and 04 both rely on a "carry-overs flow," but the skill states "This skill has no memory between runs." 04 also leaves out write rules: who outranks the model when I disagree. **Change:** at the end of each run, persist a small private state file holding the last-run timestamp, the open Needs-you item IDs, and my tier corrections. On the next run, re-check those items and show any still open. My grading correction always outranks the model's tier. This is a write, so it needs the permissions decision in gap 1.
+7. **04 Memory · the carry-over flow doesn't exist yet.** The build has no memory between runs. **Resolved in spec (04):** memory persists between runs in a private state file (last-run timestamp, open Needs-you items, tier corrections), with write rules and expiry. **Build:** the state file's storage location is still undecided and depends on gap 1's permitted write.
 
 8. **06 Verification · "reads full threads before summarizing" is overstated.** That holds for Gmail items that might need me. Slack threads are opened only when I'm mentioned, there's a question or decision, or there are more than 5 replies, and 01 itself says some threads are read "only as previews." **Change:** narrow the claim to match `SKILL.md`, and add preview-only threads as a row in `SKIPPED` so they're visible.
 
-9. **06 Verification · "the checks" aren't defined, and failure behavior conflicts with the build.** The spec says "notify me if the checks fail and do nothing," but names no check. The skill does the opposite on a source failure: it lists the gap in Coverage and still publishes. **Change:** add a pre-publish self-check to `SKILL.md`: every item has `srcl` and `when`, no draft sits on a guardrail topic, and Coverage states the window. On failure, don't publish; report the failed check in chat. Keep unreachable sources as a degrade with a Coverage `gap`, and say so in the spec.
+9. **06 Verification · "the checks" weren't defined.** **Resolved in spec (06) and in the build:** `SKILL.md` now runs a pre-publish self-check. On failure it doesn't publish or save state, and it reports in chat. An unreachable source stays a degrade with a Coverage `gap`.
 
-10. **06 Verification · grading can't produce a weekly tally.** The template already has "Grade the triage" with an agreement score, but it saves to the page's browser `localStorage`, and each run publishes a new page. So grades don't carry across days, and the "weekly tally" in 06 has nowhere to come from. **Change:** fold the grades into the state file from gap 7, or have "Copy feedback" append to one running log.
+10. **06 Verification · grading can't produce a weekly tally.** The template already has "Grade the triage" with an agreement score, but it saves to the page's browser `localStorage`, and each run publishes a new page. So grades don't carry across days, and the "weekly tally" in 06 has nowhere to come from. **Change:** fold the grades into the state file from gap 7. **Resolved in spec (04).**
 
 11. **01 Context · known blind spots aren't surfaced in the output.** Doc-comment replies and the Gmail result cap are named in the spec, but the skill doesn't report either. **Change:** add a standing Coverage line "Doc comments: not read," and when a Gmail search returns a full page of results, add a `gap` line saying results may be truncated.
 
 12. **03 Loop · the cost target can't be checked.** "5–10% of a day's tokens" has no baseline and isn't measured, and there's no ceiling on Gmail full-thread reads. **Change:** log tool-call count and thread reads in Coverage for each run, then set a numeric ceiling once a few real runs give a baseline.
 
-13. **Problem & user · scope is wider than the build.** The problem names "RocketShip PMs," but the build serves one PM in GMT with a personal `config.md`. The open question about a Slack DM to self as the index is also ruled out by `send: blocked`. **Change:** narrow the user to one PM for v1, with `config.example.md` as the path for others, and close the Slack-DM index option.
+13. **Problem & user · scope is wider than the build.** The problem names "RocketShip PMs," but the build serves one PM in GMT with a personal `config.md`. The open question about a Slack DM to self as the index is also ruled out by `send: blocked`. **Change:** narrow the user to one PM for v1, with `config.example.md` as the path for others. The Slack-DM index option is now closed in 05.
 
-14. **Eval plan · points at the wrong module.** The stub says Module 6 fills it in, but this repo puts evals in Module 5 (`05-evals/human-rubric.md`, still a stub). **Change:** point the stub at `05-evals/human-rubric.md` and use the triage-grading agreement score (gap 10) as its first measure.
+14. **Eval plan · points at the wrong module.** The stub says Module 6 fills it in, but this repo puts evals in Module 5 (`05-evals/human-rubric.md`, still a stub). **Resolved in spec:** the stub now points at `05-evals/human-rubric.md`.
 
 _AI-generated audit. Review before acting on it._
